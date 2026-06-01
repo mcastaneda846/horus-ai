@@ -9,7 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@qdrant/js-client-rest": "^1.18.0",
+    "firebase-admin": "^13.10.0",
     "next": "16.2.6",
     "ollama": "^0.6.3",
     "openai": "^6.38.0",
