@@ -1,16 +1,40 @@
-import { db } from "../lib/firebase/admin";
+import { prisma } from "../lib/prisma";
 
 export async function getPatientById(
-  patientId: string
+  userId: string
 ) {
-  const doc = await db
-    .collection("medical_records")
-    .doc(patientId)
-    .get();
+  const profile =
+    await prisma.medical_profile.findUnique({
+      where: {
+        user_id: userId,
+      },
+    });
 
-  if (!doc.exists) {
-    return null;
-  }
+  const allergies =
+    await prisma.allergies.findMany({
+      where: {
+        user_id: userId,
+      },
+    });
 
-  return doc.data();
+  const conditions =
+    await prisma.chronic_conditions.findMany({
+      where: {
+        user_id: userId,
+      },
+    });
+
+  const history =
+    await prisma.medical_history.findMany({
+      where: {
+        user_id: userId,
+      },
+    });
+
+  return {
+    profile,
+    allergies,
+    conditions,
+    history,
+  };
 }

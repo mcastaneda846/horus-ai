@@ -1,0 +1,443 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model allergies {
+  id                   String          @id @db.Uuid
+  user_id              String          @db.Uuid
+  allergen_name        String
+  allergy_type         AllergyType
+  severity             AllergySeverity
+  reaction_description String?
+  diagnosed_date       DateTime?       @db.Date
+  is_active            Boolean         @default(true)
+  created_at           DateTime        @default(now())
+  updated_at           DateTime
+  users                users           @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, is_active, severity])
+}
+
+model chronic_conditions {
+  id             String             @id @db.Uuid
+  user_id        String             @db.Uuid
+  condition_name String
+  diagnosed_date DateTime?          @db.Date
+  severity       ConditionSeverity?
+  status         ConditionStatus    @default(ACTIVE)
+  notes          String?
+  created_at     DateTime           @default(now())
+  updated_at     DateTime
+  users          users              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, status])
+}
+
+model device_login_codes {
+  id         String   @id @db.Uuid
+  user_id    String   @db.Uuid
+  expires_at DateTime
+  created_at DateTime @default(now())
+  attempts   Int      @default(0)
+  code_hash  String
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([expires_at])
+}
+
+model device_sessions {
+  id            String   @id @db.Uuid
+  user_id       String   @db.Uuid
+  device_name   String?
+  device_model  String?
+  os_version    String?
+  is_active     Boolean  @default(true)
+  last_active   DateTime @default(now())
+  refresh_token String?  @unique
+  created_at    DateTime @default(now())
+  updated_at    DateTime
+  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, is_active])
+}
+
+model emergency_alerts {
+  id              String      @id @db.Uuid
+  user_id         String      @db.Uuid
+  alert_timestamp DateTime    @default(now())
+  status          AlertStatus @default(ACTIVE)
+  notes           String?
+  created_at      DateTime    @default(now())
+  updated_at      DateTime
+  users           users       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, status, alert_timestamp(sort: Desc)])
+}
+
+model emergency_contacts {
+  id              String   @id @db.Uuid
+  user_id         String   @db.Uuid
+  full_name       String
+  relationship    String
+  phone_primary   String
+  phone_secondary String?
+  email           String?
+  priority_order  Int      @default(1)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime
+  users           users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, is_active, priority_order])
+}
+
+model medical_history {
+  id         String                  @id @db.Uuid
+  user_id    String                  @db.Uuid
+  event_type MedicalHistoryEventType
+  event_name String
+  event_date DateTime?               @db.Date
+  location   String?
+  provider   String?
+  outcome    String?
+  created_at DateTime                @default(now())
+  updated_at DateTime
+  users      users                   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, event_type])
+}
+
+model medical_profile {
+  id                 String   @id @db.Uuid
+  user_id            String   @unique @db.Uuid
+  height_cm          Decimal? @db.Decimal(5, 2)
+  weight_kg          Decimal? @db.Decimal(5, 2)
+  organ_donor        Boolean  @default(false)
+  insurance_provider String?
+  additional_notes   String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime
+  users              users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model medication_catalog {
+  id               String             @id @db.Uuid
+  generic_name     String             @unique
+  common_dosages   Json?
+  created_at       DateTime           @default(now())
+  user_medications user_medications[]
+
+  @@index([generic_name])
+}
+
+model orders {
+  id                  String         @id @db.Uuid
+  user_id             String         @db.Uuid
+  product_id          String         @db.Uuid
+  reference           String         @unique
+  status              OrderStatus    @default(PENDING)
+  total_amount        Decimal        @db.Decimal(10, 2)
+  currency            String         @default("COP")
+  created_at          DateTime       @default(now())
+  updated_at          DateTime
+  shipping_street     String
+  shipping_city       String
+  shipping_department String
+  shipping_zip        String?
+  products            products       @relation(fields: [product_id], references: [id])
+  users               users          @relation(fields: [user_id], references: [id])
+  payments            payments?
+  subscriptions       subscriptions?
+
+  @@index([reference])
+  @@index([user_id, status])
+}
+
+model payments {
+  id                String        @id @db.Uuid
+  order_id          String        @unique @db.Uuid
+  user_id           String        @db.Uuid
+  mp_transaction_id String?       @unique
+  mp_reference      String?
+  payment_method    PaymentMethod
+  status            PaymentStatus @default(PENDING)
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("COP")
+  mp_response       Json?
+  paid_at           DateTime?
+  created_at        DateTime      @default(now())
+  updated_at        DateTime
+  orders            orders        @relation(fields: [order_id], references: [id])
+  users             users         @relation(fields: [user_id], references: [id])
+
+  @@index([mp_transaction_id])
+  @@index([status, created_at(sort: Desc)])
+  @@index([user_id, status])
+}
+
+model personal_information {
+  id                    String     @id @db.Uuid
+  user_id               String     @unique @db.Uuid
+  first_name            String
+  last_name             String
+  date_of_birth         DateTime?  @db.Date
+  gender                Gender?
+  blood_type            BloodType?
+  identification_number String?    @unique
+  identification_type   String?
+  photo_url             String?
+  created_at            DateTime   @default(now())
+  updated_at            DateTime
+  users                 users      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model privacy_settings {
+  id                      String   @id @db.Uuid
+  user_id                 String   @unique @db.Uuid
+  show_full_name          Boolean  @default(true)
+  show_photo              Boolean  @default(true)
+  show_age                Boolean  @default(true)
+  show_blood_type         Boolean  @default(true)
+  show_medical_history    Boolean  @default(true)
+  show_medications        Boolean  @default(true)
+  show_allergies          Boolean  @default(true)
+  show_emergency_contacts Boolean  @default(true)
+  require_authentication  Boolean  @default(false)
+  created_at              DateTime @default(now())
+  updated_at              DateTime
+  show_chronic_conditions Boolean  @default(true)
+  users                   users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model products {
+  id            String          @id @db.Uuid
+  name          String          @unique
+  product_type  ProductType
+  description   String?
+  price         Decimal         @db.Decimal(10, 2)
+  currency      String          @default("COP")
+  is_active     Boolean         @default(true)
+  billing_cycle String          @default("ANNUAL")
+  created_at    DateTime        @default(now())
+  updated_at    DateTime
+  orders        orders[]
+  subscriptions subscriptions[]
+}
+
+model profile_scans {
+  id                  String   @id @db.Uuid
+  user_id             String   @db.Uuid
+  scan_type           ScanType @default(NFC)
+  scan_timestamp      DateTime @default(now())
+  scanner_ip          String?
+  scanner_device_info Json?
+  access_granted      Boolean  @default(true)
+  created_at          DateTime @default(now())
+  users               users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, scan_timestamp(sort: Desc)])
+}
+
+model security_logs {
+  id         String   @id @db.Uuid
+  event_type String
+  ip_address String?
+  details    Json?
+  user_id    String?  @db.Uuid
+  created_at DateTime @default(now())
+  users      users?   @relation(fields: [user_id], references: [id])
+
+  @@index([created_at])
+  @@index([user_id])
+}
+
+model subscriptions {
+  id                       String             @id @db.Uuid
+  user_id                  String             @db.Uuid
+  order_id                 String?            @unique @db.Uuid
+  product_id               String             @db.Uuid
+  status                   SubscriptionStatus @default(PENDING)
+  start_date               DateTime?
+  end_date                 DateTime?
+  cancelled_at             DateTime?
+  auto_renew               Boolean            @default(true)
+  renewal_reminder_sent_at DateTime?
+  created_at               DateTime           @default(now())
+  updated_at               DateTime
+  orders                   orders?            @relation(fields: [order_id], references: [id])
+  products                 products           @relation(fields: [product_id], references: [id])
+  users                    users              @relation(fields: [user_id], references: [id])
+
+  @@index([end_date])
+  @@index([user_id, status])
+}
+
+model user_medications {
+  id                     String              @id @db.Uuid
+  user_id                String              @db.Uuid
+  medication_id          String?             @db.Uuid
+  custom_medication_name String?
+  dosage                 String?
+  frequency              String?
+  route                  MedicationRoute     @default(ORAL)
+  start_date             DateTime?           @db.Date
+  end_date               DateTime?           @db.Date
+  is_current             Boolean             @default(true)
+  purpose                String?
+  created_at             DateTime            @default(now())
+  updated_at             DateTime
+  medication_catalog     medication_catalog? @relation(fields: [medication_id], references: [id])
+  users                  users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, is_current])
+}
+
+model users {
+  id                   String                @id @db.Uuid
+  email                String                @unique
+  password_hash        String
+  nfc_tag_id           String?               @unique
+  account_status       AccountStatus         @default(ACTIVE)
+  last_login           DateTime?
+  created_at           DateTime              @default(now())
+  updated_at           DateTime
+  push_token           String?
+  allergies            allergies[]
+  chronic_conditions   chronic_conditions[]
+  device_login_codes   device_login_codes[]
+  device_sessions      device_sessions[]
+  emergency_alerts     emergency_alerts[]
+  emergency_contacts   emergency_contacts[]
+  medical_history      medical_history[]
+  medical_profile      medical_profile?
+  orders               orders[]
+  payments             payments[]
+  personal_information personal_information?
+  privacy_settings     privacy_settings?
+  profile_scans        profile_scans[]
+  security_logs        security_logs[]
+  subscriptions        subscriptions[]
+  user_medications     user_medications[]
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum AlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+  FALSE_ALARM
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+  LIFE_THREATENING
+}
+
+enum AllergyType {
+  MEDICATION
+  FOOD
+  ENVIRONMENTAL
+  OTHER
+}
+
+enum BloodType {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum ConditionSeverity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum ConditionStatus {
+  ACTIVE
+  MANAGED
+  IN_REMISSION
+  RESOLVED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum MedicalHistoryEventType {
+  SURGERY
+  HOSPITALIZATION
+  VACCINATION
+  INJURY
+  OTHER
+}
+
+enum MedicationRoute {
+  ORAL
+  INJECTION
+  TOPICAL
+  INHALATION
+  OTHER
+}
+
+enum OrderStatus {
+  PENDING
+  PAYMENT_PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  PSE
+  NEQUI
+  BANCOLOMBIA_TRANSFER
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  VOIDED
+  ERROR
+}
+
+enum ProductType {
+  BRACELET
+  CARD
+}
+
+enum ScanType {
+  NFC
+  QR
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  PENDING
+}

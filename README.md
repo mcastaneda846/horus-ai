@@ -1,10 +1,10 @@
-# Horus Braslet – Setup del proyecto
+# Horus AI – Setup del Proyecto
 
 ## 1. Requisitos del sistema
 
 Antes de ejecutar el proyecto, asegúrate de tener instalado:
 
-```
+```bash
 Node.js >= 18
 pnpm (recomendado) o npm
 Docker Desktop
@@ -14,8 +14,8 @@ Ollama
 
 Opcional pero recomendado:
 
-```
-Postman (para probar endpoints)
+```bash
+Postman
 VS Code
 ```
 
@@ -28,7 +28,7 @@ git clone https://github.com/mcastaneda846/horus-ai.git
 ```
 
 ```bash
-cd horus-braslet
+cd horus-ai
 ```
 
 ---
@@ -52,21 +52,85 @@ npm install
 Crear un archivo `.env.local` en la raíz del proyecto:
 
 ```env
-DEEPSEEK_API_KEY=tu_api_key
+DATABASE_URL=postgresql://usuario:password@host/neondb?sslmode=require
+
+GOOGLE_AI_API_KEY=tu_api_key_de_google_ai_studio
+
 QDRANT_URL=http://localhost:6333
 ```
 
+### Descripción de variables
+
+| Variable         | Descripción                          |
+| ---------------- | ------------------------------------ |
+| DATABASE_URL     | Conexión a Neon PostgreSQL           |
+| GOOGLE_AI_API_KEY| API Key de Google AI Studio (Gemini) |
+| QDRANT_URL       | URL local o remota de Qdrant         |
+
 ---
 
-## 5. Levantar Qdrant (base de datos vectorial)
+## 5. Configuración de Neon PostgreSQL
 
-El proyecto utiliza Qdrant para almacenamiento de embeddings.
+El sistema obtiene toda la información clínica directamente desde Neon PostgreSQL.
+
+La base de datos debe contener la información médica estructurada del paciente.
+
+Ejemplo de entidades utilizadas:
+
+```text
+medical_profile
+allergies
+chronic_conditions
+medical_history
+```
+
+Verificar que la variable:
+
+```env
+DATABASE_URL
+```
+
+apunte correctamente a la instancia de Neon.
+
+---
+
+## 6. Configuración de Prisma
+
+### Generar Prisma Client
+
+```bash
+pnpm prisma generate
+```
+
+### Sincronizar el esquema desde Neon
+
+Si la base de datos ya existe:
+
+```bash
+pnpm prisma db pull
+```
+
+Esto actualizará automáticamente:
+
+```text
+prisma/schema.prisma
+```
+
+con la estructura real de la base de datos.
+
+---
+
+## 7. Levantar Qdrant
+
+El sistema utiliza Qdrant como base de datos vectorial para el motor RAG.
+
+Iniciar Qdrant con Docker:
 
 ```bash
 docker run -p 6333:6333 qdrant/qdrant
 ```
 
-Verificar que esté activo:
+Verificar acceso:
 
 ```text
 http://localhost:6333/dashboard
@@ -74,15 +138,17 @@ http://localhost:6333/dashboard
 
 ---
 
-## 5.1 Configurar Ollama (Embeddings)
+## 8. Configuración de Ollama
 
-El sistema utiliza Ollama para generar embeddings locales que posteriormente son almacenados en Qdrant.
+Horus utiliza Ollama para generar embeddings localmente.
 
 ### Instalar Ollama
 
-Descargar e instalar Ollama desde:
+Descargar desde:
 
+```text
 https://ollama.com
+```
 
 Verificar instalación:
 
@@ -90,27 +156,29 @@ Verificar instalación:
 ollama --version
 ```
 
+---
+
 ### Descargar modelo de embeddings
 
 ```bash
 ollama pull nomic-embed-text
 ```
 
-Verificar que el modelo fue descargado:
+Verificar:
 
 ```bash
 ollama list
 ```
 
-Debería aparecer:
+Debe aparecer:
 
 ```text
 nomic-embed-text:latest
 ```
 
-### Iniciar servidor de Ollama
+---
 
-Antes de ejecutar la ingesta de documentos, Ollama debe estar disponible localmente:
+### Iniciar Ollama
 
 ```bash
 ollama serve
@@ -128,30 +196,11 @@ Verificar funcionamiento:
 curl http://localhost:11434/api/tags
 ```
 
-Si todo está correcto, la respuesta incluirá el modelo:
-
-```json
-{
-  "models": [
-    {
-      "name": "nomic-embed-text:latest"
-    }
-  ]
-}
-```
-
-Importante:
-
-* Ollama debe estar ejecutándose antes de correr `ingest.ts`
-* El modelo `nomic-embed-text` debe estar instalado
-* Si Ollama no está disponible, la generación de embeddings fallará
-* En algunos sistemas Ollama se ejecuta automáticamente en segundo plano después de la instalación
-
 ---
 
-## 6. Crear colección en Qdrant
+## 9. Crear colección en Qdrant
 
-Antes de insertar datos médicos, se debe crear la colección:
+Antes de realizar búsquedas vectoriales:
 
 ```bash
 npx tsx src/scripts/createCollection.ts
@@ -159,12 +208,24 @@ npx tsx src/scripts/createCollection.ts
 
 ---
 
-## 7. Ingesta de datos médicos (RAG)
+## 10. Ingesta de documentación médica (RAG)
 
-El sistema utiliza archivos `.txt` ubicados en:
+La documentación médica utilizada como conocimiento general debe ubicarse en:
 
 ```text
 src/medical-docs/
+```
+
+Ejemplo:
+
+```text
+DIABETES
+
+Factores de riesgo
+Complicaciones
+Medicamentos frecuentes
+Contraindicaciones
+Alertas
 ```
 
 Ejecutar:
@@ -173,21 +234,21 @@ Ejecutar:
 npx tsx src/scripts/ingest.ts
 ```
 
-Esto:
+Este proceso:
 
-* lee los archivos médicos
-* genera embeddings mediante Ollama
-* los guarda en Qdrant
+* Lee los documentos médicos.
+* Genera embeddings mediante Ollama.
+* Almacena los vectores en Qdrant.
 
 ---
 
-## 8. Ejecutar el proyecto
+## 11. Ejecutar el proyecto
 
 ```bash
 pnpm run dev
 ```
 
-El servidor estará disponible en:
+La aplicación estará disponible en:
 
 ```text
 http://localhost:3000
@@ -195,81 +256,199 @@ http://localhost:3000
 
 ---
 
-## 9. Probar endpoint principal
+## 12. Endpoint principal
 
-Endpoint:
+### Analizar paciente
 
-```text
+```http
 POST /api/analyze-patient
 ```
 
-Ejemplo de body:
+Body:
 
 ```json
 {
-  "patientId": "user-4",
-  "question": "¿Qué riesgos presenta este paciente?"
+  "patientId": "3a89a6c6-b7a7-446d-8e0c-745d2bbfd4fd",
+  "question": "¿Puedo tomar ibuprofeno?"
 }
 ```
 
 ---
 
-## 10. Arquitectura del sistema
+## 13. Flujo de funcionamiento
 
-El sistema está basado en:
+### Paso 1
+
+El usuario realiza una consulta médica.
+
+```text
+¿Puedo tomar ibuprofeno?
+```
+
+### Paso 2
+
+El sistema obtiene el historial clínico desde Neon PostgreSQL mediante Prisma.
+
+### Paso 3
+
+Se recuperan:
+
+* Perfil médico
+* Enfermedades crónicas
+* Alergias
+* Antecedentes médicos
+
+### Paso 4
+
+Se construye automáticamente un contexto clínico estructurado.
+
+Ejemplo:
+
+```text
+Enfermedades:
+- Hipertensión
+- Asma
+
+Alergias:
+- Penicilina
+
+Antecedentes:
+- Cirugía de rodilla
+```
+
+### Paso 5
+
+Se genera una consulta contextual para el motor RAG.
+
+### Paso 6
+
+Ollama genera embeddings utilizando:
+
+```text
+nomic-embed-text
+```
+
+### Paso 7
+
+Qdrant recupera información médica relevante.
+
+### Paso 8
+
+Se combinan:
+
+* Historial clínico
+* Enfermedades
+* Alergias
+* Antecedentes
+* Información médica recuperada por RAG
+
+### Paso 9
+
+Gemini analiza el contexto completo.
+
+### Paso 10
+
+Se genera una respuesta personalizada y segura para el paciente.
+
+---
+
+## 14. Arquitectura del sistema
 
 ```text
 Frontend (Next.js)
         ↓
-API Routes (App Router)
+API Routes
         ↓
-Motor RAG (Qdrant)
+Prisma ORM
         ↓
-Embeddings (Ollama + nomic-embed-text)
+Neon PostgreSQL
         ↓
-DeepSeek LLM
+Contexto Clínico Estructurado
         ↓
-Respuesta personalizada
+Embeddings (Ollama)
+        ↓
+Qdrant (RAG)
+        ↓
+Gemini (Google AI Studio)
+        ↓
+Respuesta Personalizada
 ```
 
 ---
 
-## 11. Estructura de datos médicos (RAG)
-
-Los documentos médicos deben ubicarse en:
+## 15. Estructura general del proyecto
 
 ```text
-src/medical-docs/
-```
-
-Formato recomendado:
-
-```text
-METFORMINA
-- usos
-- efectos secundarios
-- contraindicaciones
-- monitoreo
+src/
+│
+├── app/
+│   └── api/
+│       └── analyze-patient/
+│
+├── lib/
+│   ├── ai.ts
+│   ├── embeddings.ts
+│   ├── qdrant.ts
+│   ├── rag.ts
+│   ├── prompt.ts
+│   ├── detect-intent.ts
+│   └── extract-medical-data.ts
+│
+├── services/
+│   └── patient.service.ts
+│
+├── medical-docs/
+│
+└── scripts/
+    ├── createCollection.ts
+    └── ingest.ts
 ```
 
 ---
 
-## 12. Notas importantes
+## 16. Notas importantes
 
-* Qdrant debe estar corriendo antes de ejecutar `ingest.ts`
-* Ollama debe estar disponible en `http://localhost:11434`
-* El modelo `nomic-embed-text` debe estar instalado antes de ejecutar `ingest.ts`
-* Si la colección no existe, debe crearse manualmente
-* Los embeddings se regeneran al volver a ejecutar `ingest.ts`
-* El sistema depende de una API Key activa de DeepSeek
+* Neon PostgreSQL debe estar accesible.
+* Prisma Client debe estar generado.
+* Qdrant debe estar ejecutándose.
+* Ollama debe estar ejecutándose.
+* El modelo `nomic-embed-text` debe estar descargado.
+* La colección de Qdrant debe existir.
+* Gemini requiere una API Key válida.
 
 ---
 
-## 13. Problemas comunes
+## 17. Problemas comunes
+
+### Error: Prisma Client not generated
+
+```bash
+pnpm prisma generate
+```
+
+---
+
+### Error: Prisma schema out of sync
+
+```bash
+pnpm prisma db pull
+```
+
+---
+
+### Error: DATABASE_URL missing
+
+Verificar:
+
+```env
+DATABASE_URL=
+```
+
+en `.env`
+
+---
 
 ### Error: Collection not found
-
-Solución:
 
 ```bash
 npx tsx src/scripts/createCollection.ts
@@ -277,7 +456,7 @@ npx tsx src/scripts/createCollection.ts
 
 ---
 
-### Error: Docker no corre Qdrant
+### Error: Docker no inicia Qdrant
 
 Verificar Docker Desktop activo.
 
@@ -285,23 +464,15 @@ Verificar Docker Desktop activo.
 
 ### Error: connect ECONNREFUSED 127.0.0.1:11434
 
-Solución:
+Iniciar Ollama:
 
 ```bash
 ollama serve
 ```
 
-Verificar:
-
-```bash
-curl http://localhost:11434/api/tags
-```
-
 ---
 
 ### Error: model 'nomic-embed-text' not found
-
-Solución:
 
 ```bash
 ollama pull nomic-embed-text
@@ -309,6 +480,12 @@ ollama pull nomic-embed-text
 
 ---
 
-### Error 402 DeepSeek
+### Error: Google API Key inválida
 
-No hay saldo o API key inválida.
+Verificar:
+
+```env
+GOOGLE_AI_API_KEY=
+```
+
+y confirmar que la clave sea válida en Google AI Studio.

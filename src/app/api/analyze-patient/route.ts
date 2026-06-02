@@ -3,7 +3,6 @@ import { searchContext } from "../../../lib/rag";
 import { buildPrompt } from "../../../lib/prompt";
 
 import { extractMedicalData } from "../../../lib/extract-medical-data";
-
 import { detectIntent } from "../../../lib/detect-intent";
 
 import { getPatientById } from "../../../services/patient.service";
@@ -13,6 +12,7 @@ export async function POST(req: Request) {
     const body = await req.json();
 
     const patient = await getPatientById(body.patientId);
+    console.log(JSON.stringify(patient, null, 2));
 
     if (!patient) {
       return Response.json(
@@ -27,7 +27,25 @@ export async function POST(req: Request) {
     }
 
     // Texto clínico principal
-    const extractedText = patient.documents?.[0]?.extractedText || "";
+    const extractedText = `
+Perfil:
+
+${JSON.stringify(patient.profile)}
+
+Enfermedades:
+
+${patient.conditions
+  .map((condition: any) => JSON.stringify(condition))
+  .join("\n")}
+
+Alergias:
+
+${patient.allergies.map((allergy: any) => JSON.stringify(allergy)).join("\n")}
+
+Antecedentes:
+
+${patient.history.map((item: any) => JSON.stringify(item)).join("\n")}
+`;
 
     if (!extractedText) {
       return Response.json(
@@ -41,30 +59,31 @@ export async function POST(req: Request) {
       );
     }
 
-    // Pregunta del usuario
+    // Pregunta realizada por el usuario
     const question = body.question || "";
 
-    // Extraer entidades médicas
+    // Extraer enfermedades, medicamentos y alergias
     const medicalData = extractMedicalData(extractedText);
 
-    // Detectar intención
+    // Detectar intención de la consulta
     const intent = detectIntent(question);
 
-    // Query contextual para el RAG
+    // Query optimizada para el RAG
     const ragQuery = `
+Pregunta:
 ${question}
 
-Condiciones:
+Condiciones detectadas:
 ${medicalData.conditions.join(", ")}
 
-Medicamentos:
+Medicamentos detectados:
 ${medicalData.medications.join(", ")}
 
-Alergias:
+Alergias detectadas:
 ${medicalData.allergies.join(", ")}
 `;
 
-    // Buscar contexto médico
+    // Buscar contexto médico relevante
     const context = await searchContext(ragQuery);
 
     // Construcción dinámica del prompt
@@ -76,7 +95,7 @@ ${medicalData.allergies.join(", ")}
       intent,
     });
 
-    // System Prompt
+    // Instrucciones del sistema
     const systemPrompt = `
 Eres una inteligencia artificial médica personalizada especializada en análisis clínico contextual.
 
@@ -89,6 +108,9 @@ Reglas:
 - Prioriza seguridad del paciente
 - Responde de forma precisa y contextual
 - Limita la respuesta únicamente a la consulta realizada
+- No asumas enfermedades que no aparezcan en el historial clínico
+- No respondas sobre condiciones médicas no detectadas
+- Si la información es insuficiente, indícalo claramente
 `;
 
     // Consulta a Gemini
@@ -108,7 +130,6 @@ ${prompt}
     });
   } catch (error: any) {
     console.error("ERROR COMPLETO:");
-
     console.error(error);
 
     return Response.json(
@@ -122,76 +143,3 @@ ${prompt}
     );
   }
 }
-
-
-//------------------------------------
-/*import { searchContext } from "../../../lib/rag";
-import { buildPrompt } from "../../../lib/prompt";
-
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-
-    const patient = body.patient;
-
-    const query = `
-${patient.conditions.join(" ")}
-${patient.medications.join(" ")}
-`;
-
-    // 1. Buscar contexto en Qdrant
-    const context = await searchContext(query);
-
-    // 2. Construir prompt
-    const prompt = buildPrompt(
-      patient,
-      context
-    );
-
-    // 3. RESPUESTA SIMULADA
-    // (Temporal mientras agregas saldo a DeepSeek)
-
-    const fakeResponse = `
-Paciente de ${patient.age} años.
-
-Condiciones detectadas:
-${patient.conditions.join(", ")}
-
-Medicamentos actuales:
-${patient.medications.join(", ")}
-
-POSIBLES RIESGOS:
-- Monitorear glucosa regularmente
-- Vigilar presión arterial
-- Evaluar posibles efectos secundarios gastrointestinales
-- Control médico periódico recomendado
-
-CONTEXTO RAG UTILIZADO:
-${context.join("\n")}
-`;
-
-    return Response.json({
-      success: true,
-
-      result: fakeResponse,
-
-      debug: {
-        ragContext: context,
-        generatedPrompt: prompt,
-      },
-    });
-  } catch (error) {
-    console.error("ERROR COMPLETO:");
-    console.error(error);
-
-    return Response.json(
-      {
-        success: false,
-        error: String(error),
-      },
-      {
-        status: 500,
-      }
-    );
-  }
-}*/
